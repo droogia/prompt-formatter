@@ -11,8 +11,9 @@ const format = (text, { deleteLoras = true } = {}) => {
 };
 
 test('rules are registered in a consistent order', () => {
-  assert.equal(app.RULES.length, 20);
-  assert.equal(app.RULES[0].name, 'ruleDeleteLoras');
+  assert.equal(app.RULES.length, 21);
+  assert.equal(app.RULES[0].name, 'ruleUnwrapLongLines', 'unwrapping must come before every other rule');
+  assert.equal(app.RULES[1].name, 'ruleDeleteLoras');
   assert.equal(app.RULES.at(-1).name, 'ruleBreakLongLines');
   assert.equal(new Set(app.RULES).size, app.RULES.length, 'a rule is registered twice');
 });
@@ -176,4 +177,49 @@ test('a kept LoRA tag is not split when a long line is wrapped', () => {
   const tail = Array.from({ length: 10 }, (_, i) => 'tail' + i);
   const out = format(words.join(', ') + ', <lora:longname_krea:0.75>, ' + tail.join(', '), { deleteLoras: false });
   assert.ok(out.includes('<lora:longname_krea:0.75>'));
+});
+
+test('unwrapping: comma + newline + exactly the continuation indent becomes ", "', () => {
+  const indent = app.CONTINUATION_INDENT;
+  assert.equal(app.ruleUnwrapLongLines('a, b,\n' + indent + 'c'), 'a, b, c');
+  assert.equal(app.ruleUnwrapLongLines('a,\n' + indent + 'b,\n' + indent + 'c.'), 'a, b, c.', 'several breaks');
+  assert.equal(app.ruleUnwrapLongLines('a, \n' + indent + 'b'), 'a, b', 'trailing blank after the comma');
+  // not a wrapped line: left alone
+  assert.equal(app.ruleUnwrapLongLines('a,\n' + indent + ' b'), 'a,\n' + indent + ' b', 'deeper indent');
+  assert.equal(app.ruleUnwrapLongLines('a,\n  b'), 'a,\n  b', 'shallower indent');
+  assert.equal(app.ruleUnwrapLongLines('a,\nb'), 'a,\nb', 'no indent');
+  assert.equal(app.ruleUnwrapLongLines('a.\n' + indent + 'b'), 'a.\n' + indent + 'b', 'no comma');
+  assert.equal(app.ruleUnwrapLongLines('a,\n' + indent), 'a,\n' + indent, 'nothing after the indent');
+});
+
+// Formatting an already formatted prompt (for instance after recovering it from an
+// image) must keep its structure. Trailing newlines are not compared.
+const trimEnd = text => text.replace(/\n+$/, '');
+const words = Array.from({ length: 16 }, (_, i) => 'word' + i);
+const ROUND_TRIP_PROMPTS = {
+  'long prompt': 'a weathered fisherman mending nets on a wooden pier at dawn, soft golden light, ' +
+    'low mist over the harbour, gulls circling above the masts, detailed rope textures, ' +
+    'worn leather boots, a steaming tin mug, shallow depth of field, cinematic composition, 35mm film grain',
+  'several long lines': Array.from({ length: 3 }, () => words.join(', ') + ', ' + words.join(', ')).join('\n'),
+  'break inside a quoted passage': words.join(', ') + ', "alpha, beta, gamma, delta, epsilon, zeta, eta, theta" and more, tail',
+  'LoRA tags': words.join(', ') + ', <lora:snofs_krea:1>, ' + words.join(', ') + ', <lyco:b:0.5>, end',
+};
+
+for (const deleteLoras of [true, false]) {
+  for (const [name, prompt] of Object.entries(ROUND_TRIP_PROMPTS)) {
+    test(`round trip (Delete LoRAs ${deleteLoras ? 'on' : 'off'}): ${name}`, () => {
+      const once = format(prompt, { deleteLoras });
+      assert.ok(once.split('\n').some(line => line.startsWith(app.CONTINUATION_INDENT)), 'the sample must contain a wrapped line');
+      const twice = format(once, { deleteLoras });
+      assert.equal(trimEnd(twice), trimEnd(once));
+      assert.equal(trimEnd(format(twice, { deleteLoras })), trimEnd(once));
+    });
+  }
+}
+
+test('round trip: a line break that falls inside a quoted passage keeps the quotes paired', () => {
+  const once = format(ROUND_TRIP_PROMPTS['break inside a quoted passage']);
+  const odd = once.split('\n').filter(line => (line.split('"').length - 1) % 2 === 1);
+  assert.ok(odd.length > 0, 'the sample must break inside the quote');
+  assert.equal(trimEnd(format(once)), trimEnd(once));
 });

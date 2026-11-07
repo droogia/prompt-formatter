@@ -47,26 +47,31 @@ Each rule is a small function `(text) => text`. They run in this order:
 
 | # | Rule |
 |---|---|
-| 1 | Delete LoRA tags (`<lora:...>`, `<lyco:...>`, `<hypernet:...>`) and one adjacent comma, if the option is ticked |
-| 2 | If LoRA tags are kept, hide them behind placeholders so later rules cannot alter them |
-| 3 | Markdown bold label `* **Foo Bar**: ` becomes a new line, `Foo Bar.`, new line |
-| 4 | Strip other markdown: bullets, `#` headers, `**bold**`, `*italic*`, backticks |
-| 5 | Colons become full stops, except before a digit (keeps `(word:1.2)` and `10:30`) |
-| 6 | Repair double mojibake (`MOJIBAKE` table, one `[bad, good]` pair per case) |
-| 7 | Collapse repeated full stops into one |
-| 8 | Collapse repeated spaces into one |
-| 9 | Collapse repeated commas (also `, ,`) into one |
-| 10 | Collapse repeated semicolons into one |
-| 11 | Closing quotes: quotes are paired within each line (a line with an odd number of quotes is left alone). A comma just before a closing quote moves outside it, and a space is added after it when text follows (not before punctuation). Opening quotes are never touched |
-| 12 | A space after every comma, only if missing |
-| 13 | A new line after every semicolon, without creating blank lines |
-| 14 | A new line after every full stop, except inside decimals like `1.5` and inside quoted passages |
-| 15 | Remove a stray comma at the start of a line |
-| 16 | Every line starts with a capital letter, leading spaces trimmed |
-| 17 | Every line ends with a full stop (a trailing `,` or `;` is replaced, never doubled; a line ending in `."` is already complete) |
-| 18 | Collapse repeated spaces and tabs into one, again, because the rules above can leave new double blanks |
-| 19 | Put the hidden LoRA tags back |
-| 20 | Break lines longer than 150 characters, only after a comma, with a 4-space indent |
+| 1 | Undo the line breaks of rule 21: a comma, a new line and the 4-space indent become `, ` again, so a formatted prompt can be formatted again (for example after recovering it from an image) without being damaged |
+| 2 | Delete LoRA tags (`<lora:...>`, `<lyco:...>`, `<hypernet:...>`) and one adjacent comma, if the option is ticked |
+| 3 | If LoRA tags are kept, hide them behind placeholders so later rules cannot alter them |
+| 4 | Markdown bold label `* **Foo Bar**: ` becomes a new line, `Foo Bar.`, new line |
+| 5 | Strip other markdown: bullets, `#` headers, `**bold**`, `*italic*`, backticks |
+| 6 | Colons become full stops, except before a digit (keeps `(word:1.2)` and `10:30`) |
+| 7 | Repair double mojibake (`MOJIBAKE` table, one `[bad, good]` pair per case) |
+| 8 | Collapse repeated full stops into one |
+| 9 | Collapse repeated spaces into one |
+| 10 | Collapse repeated commas (also `, ,`) into one |
+| 11 | Collapse repeated semicolons into one |
+| 12 | Closing quotes: quotes are paired within each line (a line with an odd number of quotes is left alone). A comma just before a closing quote moves outside it, and a space is added after it when text follows (not before punctuation). Opening quotes are never touched |
+| 13 | A space after every comma, only if missing |
+| 14 | A new line after every semicolon, without creating blank lines |
+| 15 | A new line after every full stop, except inside decimals like `1.5` and inside quoted passages |
+| 16 | Remove a stray comma at the start of a line |
+| 17 | Every line starts with a capital letter, leading spaces trimmed |
+| 18 | Every line ends with a full stop (a trailing `,` or `;` is replaced, never doubled; a line ending in `."` is already complete) |
+| 19 | Collapse repeated spaces and tabs into one, again, because the rules above can leave new double blanks |
+| 20 | Put the hidden LoRA tags back |
+| 21 | Break lines longer than 150 characters, only after a comma, with a 4-space indent (undone by rule 1 when the text is formatted again) |
+
+Formatting is meant to be repeatable: format a prompt, generate an image with it, drop the
+image back on the page and format the recovered prompt again, and the structure stays the
+same. Only a trailing newline may differ. The tests check this round trip.
 
 ### Adding a rule
 

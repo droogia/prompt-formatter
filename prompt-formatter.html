@@ -174,7 +174,7 @@
 </head>
 <body>
 
-<h1>&gt; Prompt Formatter_ &nbsp; <i>v005.4</i></h1>
+<h1>&gt; Prompt Formatter_ &nbsp; <i>v005.5</i></h1>
 
 <div class="controls">
   <div class="controls-group">
@@ -236,7 +236,19 @@ function collectLoras(text) {
   return [...new Set(text.match(LORA_TAG) || [])];
 }
 
-// Rule 1: Delete LoRA-style tags such as <lora:name:0.8> (also lyco / hypernet),
+// Rule 1: Undo the line breaks made by ruleBreakLongLines (the last rule), so that a
+// formatted prompt can be formatted again, for example after it has been recovered from
+// an image: a comma, a new line and the continuation indent become ", " again.
+// Runs first, so that every other rule sees the original long line.
+// e.g.  "a, b,\n    c"  ->  "a, b, c"
+// Only exactly CONTINUATION_INDENT counts: deeper indents, and lines that do not end
+// with a comma, are left alone.
+function ruleUnwrapLongLines(text) {
+  const indent = CONTINUATION_INDENT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(',[ \\t]*\\n' + indent + '(?=\\S)', 'g'), ', ');
+}
+
+// Rule 2: Delete LoRA-style tags such as <lora:name:0.8> (also lyco / hypernet),
 // only when the "Delete LoRAs" checkbox is ticked. [CL+G]
 // Also swallows one adjacent comma, so no stray ", ," is left behind.
 // e.g.  "cat, <lora:x:1>, forest"  ->  "cat, forest"
@@ -245,7 +257,7 @@ function ruleDeleteLoras(text) {
   return text.replace(LORA_TAG_AND_COMMA, '');
 }
 
-// Rule 2: When LoRA tags are kept (checkbox unticked), hide them behind
+// Rule 3: When LoRA tags are kept (checkbox unticked), hide them behind
 // placeholders so the other rules cannot mangle them: "<lora:x:1>" would
 // otherwise become "<lora.x:1>" and be split over two lines.
 // ruleRestoreLoras puts them back.
@@ -259,7 +271,7 @@ function ruleHideLoras(text) {
   });
 }
 
-// Rule 3: Strip markdown bold-label sequences like "* **Foo Bar**: " down to
+// Rule 4: Strip markdown bold-label sequences like "* **Foo Bar**: " down to
 // a newline, "Foo Bar." and another newline — i.e. remove the "* **" prefix
 // (replacing it with a leading line break) and the "**:" suffix, then
 // terminate the label with a full stop and a line break.
@@ -268,7 +280,7 @@ function ruleStripMarkdownBoldLabel(text) {
   return text.replace(/\*\s?\*\*(.*?)\*\*:\s*/g, '\n$1.\n');
 }
 
-// Rule 4: Strip the remaining markdown formatting, keeping the text:
+// Rule 5: Strip the remaining markdown formatting, keeping the text:
 // leading "* " / "- " / "• " bullets, "#" headers, **bold**, *italic*, `backticks`.
 // Runs after ruleStripMarkdownBoldLabel, which needs the "* **" bullet pattern intact.
 // Bullets must go before bold/italic, or "* *x* y" would be mis-paired.
@@ -283,13 +295,13 @@ function ruleStripMarkdownEmphasis(text) {
   return text;
 }
 
-// Rule 5: Convert colons to full stops, except when followed by a digit
+// Rule 6: Convert colons to full stops, except when followed by a digit
 // (keeps weights like "(word:1.2)" and times like "10:30" intact). [CL]
 function ruleColon2Dot(text) {
   return text.replace(/:+(?!\.?\d)/g, '.');
 }
 
-// Rule 6: Fix common mojibake (UTF-8 text that was decoded as Latin-1). [CL+G]
+// Rule 7: Fix common mojibake (UTF-8 text that was decoded as Latin-1). [CL+G]
 // Add new cases to MOJIBAKE as [bad, good] pairs. Write the bad part with \u
 // escapes: several of these characters are invisible control characters.
 // Order in the table does not matter, the longest patterns are applied first.
@@ -304,30 +316,30 @@ function ruleFixCommonMojibake(text) {
     .reduce((acc, [bad, good]) => acc.split(bad).join(good), text);
 }
 
-// Rule 7: Collapse any run of 2+ consecutive full stops into a single one.
+// Rule 8: Collapse any run of 2+ consecutive full stops into a single one.
 // (Common artifact from PNG metadata extraction, e.g. "cellar..cellar" -> "cellar.cellar")
 // e.g.  "...."  ->  "."
 function ruleCollapseMultipleDots(text) {
   return text.replace(/\.{2,}/g, '.');
 }
 
-// Rule 8: Collapse any run of 2+ consecutive spaces into a single one.
+// Rule 9: Collapse any run of 2+ consecutive spaces into a single one.
 function ruleCollapseMultipleSpaces(text) {
   return text.replace(/ {2,}/g, ' ');
 }
 
-// Rule 9: Collapse any run of 2+ consecutive commas into a single one,
+// Rule 10: Collapse any run of 2+ consecutive commas into a single one,
 // even when separated by spaces/tabs (",,", ", ," and ",  ," all become ",").
 function ruleCollapseMultipleCommas(text) {
   return text.replace(/,([ \t]*,)+/g, ',');
 }
 
-// Rule 10: Collapse any run of 2+ consecutive semicolons into a single one.
+// Rule 11: Collapse any run of 2+ consecutive semicolons into a single one.
 function ruleCollapseMultipleSemicolons(text) {
   return text.replace(/;{2,}/g, ';');
 }
 
-// Rule 11: Closing quotes. Quotes are paired within each line (the 1st opens, the 2nd
+// Rule 12: Closing quotes. Quotes are paired within each line (the 1st opens, the 2nd
 // closes, and so on); a line with an odd number of quotes is left alone, because the
 // pairing would be a guess. For every closing quote:
 //  - a comma just before it is a typo, it belongs outside the quote:
@@ -357,19 +369,19 @@ function ruleClosingQuotes(text) {
   }).join('\n');
 }
 
-// Rule 12: After a comma, always a space (only if not already there).
+// Rule 13: After a comma, always a space (only if not already there).
 function ruleCommaSpace(text) {
   return text.replace(/,(?!\s)/g, ', ');
 }
 
-// Rule 13: After a semicolon, always a new line (only if not already there). [CL+G]
+// Rule 14: After a semicolon, always a new line (only if not already there). [CL+G]
 // ruleEndRowWithFullStop later turns the trailing ';' into '.', so a semicolon ends up
 // acting as a full stop plus a new line.
 function ruleSemicolonNewline(text) {
   return text.replace(/;[ \t]*\n?/g, ';\n');
 }
 
-// Rule 14: After a full stop, always a new line (only if not already there).
+// Rule 15: After a full stop, always a new line (only if not already there).
 // A dot between two digits (decimal number such as "1.2") is left alone, and so is a
 // dot inside a quoted passage: "Wait. What?" he said  stays on one line.
 // Quotes are paired within each line, as in ruleClosingQuotes; with an odd number of
@@ -399,13 +411,13 @@ function ruleFullStopNewline(text) {
   }).join('\n');
 }
 
-// Rule 15: Remove a stray comma at the start of a line
+// Rule 16: Remove a stray comma at the start of a line
 // (e.g. left behind after a full stop or a removed tag).
 function ruleStripLeadingComma(text) {
   return text.replace(/^[ \t]*,[ \t]*/gm, '');
 }
 
-// Rule 16: A new line starts with a capital letter.
+// Rule 17: A new line starts with a capital letter.
 function ruleCapitalizeAfterNewline(text) {
   return text
     .split('\n')
@@ -417,7 +429,7 @@ function ruleCapitalizeAfterNewline(text) {
     .join('\n');
 }
 
-// Rule 17: The last word of the row must end with a full stop (no double punctuation).
+// Rule 18: The last word of the row must end with a full stop (no double punctuation).
 function ruleEndRowWithFullStop(text) {
   return text
     .split('\n')
@@ -431,7 +443,7 @@ function ruleEndRowWithFullStop(text) {
     .join('\n');
 }
 
-// Rule 18: Collapse any run of 2+ spaces/tabs into a single space, once more: the rules
+// Rule 19: Collapse any run of 2+ spaces/tabs into a single space, once more: the rules
 // above (quotes, line splitting...) can leave new double blanks behind.
 // Runs before ruleBreakLongLines, so the 4-space continuation indent is not collapsed,
 // and before ruleRestoreLoras, so kept LoRA tags are not touched.
@@ -439,13 +451,13 @@ function ruleCollapseBlanks(text) {
   return text.replace(/[ \t]{2,}/g, ' ');
 }
 
-// Rule 19: Put the LoRA tags hidden by ruleHideLoras back.
+// Rule 20: Put the LoRA tags hidden by ruleHideLoras back.
 // Runs before the line breaking, so the real tag length counts towards the limit.
 function ruleRestoreLoras(text) {
   return text.replace(/\uE000(\d+)\uE001/g, (match, i) => hiddenLoras[Number(i)] || match);
 }
 
-// Rule 20: Break long lines, only after a comma. [CL+G]
+// Rule 21: Break long lines, only after a comma. [CL+G]
 // A line longer than LINE_LIMIT is cut after the last comma that fits within
 // the limit (or, if there is none, after the first comma beyond it). The rest
 // goes on a new line with CONTINUATION_INDENT, case unchanged. Repeats until
@@ -476,26 +488,27 @@ function ruleBreakLongLines(text) {
 
 // Register rules here, in the order they should run:
 const RULES = [
-  ruleDeleteLoras,                // 1  - junk tags out first (also before the colon rule mangles them)
-  ruleHideLoras,                  // 2  - kept LoRA tags are protected from the rules below
-  ruleStripMarkdownBoldLabel,     // 3  - "* **Label**: " pattern, before the generic markdown strip
-  ruleStripMarkdownEmphasis,      // 4
-  ruleColon2Dot,                  // 5
-  ruleFixCommonMojibake,          // 6
-  ruleCollapseMultipleDots,       // 7
-  ruleCollapseMultipleSpaces,     // 8
-  ruleCollapseMultipleCommas,     // 9
-  ruleCollapseMultipleSemicolons, // 10
-  ruleClosingQuotes,              // 11 - before the line splitting (quotes are paired per line) and before comma-spacing
-  ruleCommaSpace,                 // 12
-  ruleSemicolonNewline,           // 13
-  ruleFullStopNewline,            // 14
-  ruleStripLeadingComma,          // 15 - after newlines exist
-  ruleCapitalizeAfterNewline,     // 16
-  ruleEndRowWithFullStop,         // 17
-  ruleCollapseBlanks,             // 18 - catches double blanks left by the rules above
-  ruleRestoreLoras,               // 19
-  ruleBreakLongLines              // 20 - must run last: after capitalization, so wrapped lines keep their case and indent
+  ruleUnwrapLongLines,            // 1  - first: undoes the line breaks of the last rule
+  ruleDeleteLoras,                // 2  - junk tags out first (also before the colon rule mangles them)
+  ruleHideLoras,                  // 3  - kept LoRA tags are protected from the rules below
+  ruleStripMarkdownBoldLabel,     // 4  - "* **Label**: " pattern, before the generic markdown strip
+  ruleStripMarkdownEmphasis,      // 5
+  ruleColon2Dot,                  // 6
+  ruleFixCommonMojibake,          // 7
+  ruleCollapseMultipleDots,       // 8
+  ruleCollapseMultipleSpaces,     // 9
+  ruleCollapseMultipleCommas,     // 10
+  ruleCollapseMultipleSemicolons, // 11
+  ruleClosingQuotes,              // 12 - before the line splitting (quotes are paired per line) and before comma-spacing
+  ruleCommaSpace,                 // 13
+  ruleSemicolonNewline,           // 14
+  ruleFullStopNewline,            // 15
+  ruleStripLeadingComma,          // 16 - after newlines exist
+  ruleCapitalizeAfterNewline,     // 17
+  ruleEndRowWithFullStop,         // 18
+  ruleCollapseBlanks,             // 19 - catches double blanks left by the rules above
+  ruleRestoreLoras,               // 20
+  ruleBreakLongLines              // 21 - must run last: after capitalization, so wrapped lines keep their case and indent
 ];
 
 function formatText(text) {

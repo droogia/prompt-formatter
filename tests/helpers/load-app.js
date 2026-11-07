@@ -22,7 +22,7 @@ function loadLogic() {
   const exported = [
     'formatText', 'SETTINGS', 'RULES', 'MOJIBAKE', 'LINE_LIMIT', 'CONTINUATION_INDENT',
     'extractFromImage', 'formatSettings', 'splitParameters',
-    'ruleCollapseMultipleDots', 'ruleCollapseMultipleSpaces', 'ruleCollapseMultipleCommas',
+    'ruleUnwrapLongLines', 'ruleCollapseMultipleDots', 'ruleCollapseMultipleSpaces', 'ruleCollapseMultipleCommas',
     'ruleCollapseMultipleSemicolons', 'ruleClosingQuotes', 'ruleCommaSpace',
     'ruleCollapseBlanks', 'collectLoras',
     'ruleColon2Dot', 'ruleFixCommonMojibake', 'ruleStripMarkdownBoldLabel',
