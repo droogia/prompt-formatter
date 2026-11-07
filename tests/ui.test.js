@@ -109,12 +109,53 @@ test('parameter values are inserted as text, never as markup', async () => {
   assert.ok($('paramsArea').textContent.includes('<img src=x onerror=alert(1)>'));
 });
 
-test('Clear empties input, output and parameters', async () => {
+test('Clear empties input, output, LoRAs and parameters', async () => {
   const { $, click, drop } = openApp();
   await drop('forge.png', img.makePng({ before: [img.textChunk('parameters', FULL)] }));
   click('formatBtn');
+  assert.equal($('lorasArea').value, '<lora:snofs_krea:1>');
   click('clearBtn');
   assert.equal($('inputArea').value, '');
   assert.equal($('outputArea').value, '');
+  assert.equal($('lorasArea').value, '');
   assert.equal($('paramsArea').childNodes.length, 0);
+});
+
+test('the LoRAs box sits between Input and Parameters, with its own Copy button', () => {
+  const { window, $ } = openApp();
+  const after = (a, b) => Boolean(a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(after($('inputArea'), $('lorasArea')));
+  assert.ok(after($('lorasArea'), $('paramsArea')));
+  assert.equal($('lorasArea').parentElement, $('inputArea').parentElement, 'same (left) column');
+  assert.equal($('lorasArea').value, '');
+  assert.equal($('copyLorasBtn').closest('.pane-head').querySelector('label').textContent, 'LoRAs');
+});
+
+test('Format fills the LoRAs box, whatever the Delete LoRAs setting, without duplicates', () => {
+  const { $, click } = openApp();
+  const expected = '<lora:a:0.8>\n<lora:b:1>\n<lyco:c:2>\n<lora:a:1>';   // same tag once, other weight kept
+  $('inputArea').value = 'fox, <lora:a:0.8>, <lora:b:1>, snow <lora:a:0.8> <lyco:c:2>, <lora:a:1>';
+
+  click('formatBtn');                                    // Delete LoRAs ticked
+  assert.equal($('lorasArea').value, expected);
+  assert.ok(!$('outputArea').value.includes('<lora'), 'tags removed from the output');
+
+  $('deleteLorasBox').checked = false;
+  click('formatBtn');                                    // Delete LoRAs unticked
+  assert.equal($('lorasArea').value, expected);
+  assert.ok($('outputArea').value.includes('<lora:b:1>'), 'tags kept in the output');
+
+  $('inputArea').value = 'no tags here';
+  click('formatBtn');
+  assert.equal($('lorasArea').value, '', 'the box follows the latest input');
+});
+
+test('the LoRAs Copy button copies the box', async () => {
+  const { $, click, clipboard } = openApp();
+  $('inputArea').value = 'fox <lora:a:0.8> <lora:b:1>';
+  click('formatBtn');
+  click('copyLorasBtn');
+  await sleep(20);
+  assert.equal(clipboard.text, '<lora:a:0.8>\n<lora:b:1>');
+  assert.equal($('status').textContent, 'LoRAs copied!');
 });

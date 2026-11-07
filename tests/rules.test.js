@@ -11,7 +11,7 @@ const format = (text, { deleteLoras = true } = {}) => {
 };
 
 test('rules are registered in a consistent order', () => {
-  assert.equal(app.RULES.length, 19);
+  assert.equal(app.RULES.length, 20);
   assert.equal(app.RULES[0].name, 'ruleDeleteLoras');
   assert.equal(app.RULES.at(-1).name, 'ruleBreakLongLines');
   assert.equal(new Set(app.RULES).size, app.RULES.length, 'a rule is registered twice');
@@ -44,8 +44,26 @@ test('colons become full stops, except before a digit', () => {
   assert.equal(app.ruleColon2Dot('Note: (word:1.2) at 10:30'), 'Note. (word:1.2) at 10:30');
 });
 
-test('comma before a closing quote moves outside the quote', () => {
-  assert.equal(app.ruleNoCommaBeforeQuote('"MY TEXT, HERE,"'), '"MY TEXT, HERE",');
+test('closing quotes: comma moves outside the quote, a space follows, opening quotes untouched', () => {
+  assert.equal(app.ruleClosingQuotes('"MY TEXT, HERE,"'), '"MY TEXT, HERE",');
+  assert.equal(app.ruleClosingQuotes('"Night Raven Hunter, " a cold'), '"Night Raven Hunter", a cold');
+  assert.equal(app.ruleClosingQuotes('"Night Raven Hunter"a cold'), '"Night Raven Hunter" a cold');
+  assert.equal(app.ruleClosingQuotes('he said, "hello"'), 'he said, "hello"');
+  assert.equal(app.ruleClosingQuotes('he said, "hello", then bowed'), 'he said, "hello", then bowed');
+  assert.equal(app.ruleClosingQuotes('she said, "hi", "bye"'), 'she said, "hi", "bye"');
+});
+
+test('closing quotes: no space is added before punctuation, and unbalanced lines are left alone', () => {
+  for (const ender of ['.', ',', ';', ':', '!', '?', ')', ']', '}']) {
+    assert.equal(app.ruleClosingQuotes('a "b"' + ender + ' c'), 'a "b"' + ender + ' c');
+  }
+  assert.equal(app.ruleClosingQuotes('an odd " quote, here'), 'an odd " quote, here');
+  assert.equal(app.ruleClosingQuotes('"one"a "two"b'), '"one" a "two" b');
+  assert.equal(app.ruleClosingQuotes('line one "a,"b\nline two "c"d'), 'line one "a",b\nline two "c" d', 'each line is paired on its own');
+});
+
+test('blanks are collapsed again late in the pipeline', () => {
+  assert.equal(app.ruleCollapseBlanks('a  b\t\tc \t d'), 'a b c d');
 });
 
 test('markdown: bold label, bold, italic, bullets, headers, backticks', () => {
@@ -97,6 +115,44 @@ test('pipeline: markdown label, colon, weights and decimals', () => {
 
 test('pipeline: semicolons act as full stops', () => {
   assert.equal(format('one; two;\nthree;; four'), 'One.\nTwo.\nThree.\nFour.');
+});
+
+test('quote test lines: every case gives a single space and the right comma', () => {
+  const input = [
+    '"Night Raven Hunter"a cold winter omen',
+    '"Night Raven Hunter,"a cold winter omen',
+    '"Night Raven Hunter," a cold winter omen',
+    '"Night Raven Hunter, " a cold winter omen',
+    '"Night Raven Hunter,  " a cold winter omen',
+    '"Night Raven Hunter, "  a cold winter omen',
+    '"Night Raven Hunter,  "  a cold winter omen',
+    '',
+    'he said, "hello"',
+    'he said, "hello".',
+    'he said, "hello", then bowed.',
+  ].join('\n');
+  assert.equal(format(input), [
+    '"Night Raven Hunter" a cold winter omen.',
+    '"Night Raven Hunter", a cold winter omen.',
+    '"Night Raven Hunter", a cold winter omen.',
+    '"Night Raven Hunter", a cold winter omen.',
+    '"Night Raven Hunter", a cold winter omen.',
+    '"Night Raven Hunter", a cold winter omen.',
+    '"Night Raven Hunter", a cold winter omen.',
+    '',
+    'He said, "hello".',
+    'He said, "hello".',
+    'He said, "hello", then bowed.',
+    '',
+  ].join('\n'));
+});
+
+test('full stops inside quotes do not split the line; outside they still do', () => {
+  assert.equal(format('"Wait. What?" he said'), '"Wait. What?" he said.');
+  assert.equal(format('she said, "Go. Now." Then she left'), 'She said, "Go. Now." Then she left.');
+  assert.equal(format('he said "stop." She ran. He stayed'), 'He said "stop." She ran.\nHe stayed.');
+  assert.equal(format('she said, "hello."'), 'She said, "hello."', 'no double full stop after ."');
+  assert.equal(format('An odd " quote. Next one'), 'An odd " quote.\nNext one.', 'unbalanced line: dots count as outside quotes');
 });
 
 test('long lines are broken only after a comma, 4-space indent, case unchanged', () => {

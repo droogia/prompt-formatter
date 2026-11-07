@@ -79,6 +79,13 @@
     flex: 1;
     min-height: 400px;
   }
+  #lorasArea {
+    height: 100px;
+  }
+  button.small {
+    padding: 3px 10px;
+    font-size: 11px;
+  }
   .params {
     background: #0a0a0a;
     color: #39ff14;
@@ -167,7 +174,7 @@
 </head>
 <body>
 
-<h1>&gt; Prompt Formatter_ &nbsp; <i>v005.3</i></h1>
+<h1>&gt; Prompt Formatter_ &nbsp; <i>v005.4</i></h1>
 
 <div class="controls">
   <div class="controls-group">
@@ -187,6 +194,11 @@
       <label class="check"><input type="checkbox" id="deleteLorasBox" checked>Delete LoRAs</label>
     </div>
     <textarea id="inputArea" placeholder="Paste your text here, or drop a PNG or JPEG anywhere on the page..."></textarea>
+    <div class="pane-head params-head">
+      <label for="lorasArea">LoRAs</label>
+      <button id="copyLorasBtn" class="small" title="Copy the LoRA tags">Copy ⧉</button>
+    </div>
+    <textarea id="lorasArea" placeholder="LoRA tags found in the input appear here when you press Format..." readonly></textarea>
     <div class="pane-head params-head">
       <label id="paramsLabel">Parameters</label>
     </div>
@@ -216,6 +228,13 @@ const SETTINGS = { deleteLoras: true };
 
 const LORA_TAG = /<(?:lora|lyco|hypernet):[^>]*>/gi;
 const LORA_TAG_AND_COMMA = /<(?:lora|lyco|hypernet):[^>]*>[ \t]*,?[ \t]*/gi;
+
+// Content of the LoRAs box: every distinct LoRA-style tag of the text, in order of
+// appearance. Independent of the "Delete LoRAs" checkbox. Only identical tags are
+// merged: the same LoRA with two different weights is listed twice.
+function collectLoras(text) {
+  return [...new Set(text.match(LORA_TAG) || [])];
+}
 
 // Rule 1: Delete LoRA-style tags such as <lora:name:0.8> (also lyco / hypernet),
 // only when the "Delete LoRAs" checkbox is ticked. [CL+G]
@@ -308,12 +327,34 @@ function ruleCollapseMultipleSemicolons(text) {
   return text.replace(/;{2,}/g, ';');
 }
 
-// Rule 11: A comma right before a closing " is a typo — the comma belongs
-// outside the quote, not inside it.
-// e.g.  "MY TEXT, HERE,"                 ->  "MY TEXT, HERE",
-//       "Night Raven Hunter, " a cold... ->  "Night Raven Hunter", a cold...
-function ruleNoCommaBeforeQuote(text) {
-  return text.replace(/,(\s*)"/g, '",$1');
+// Rule 11: Closing quotes. Quotes are paired within each line (the 1st opens, the 2nd
+// closes, and so on); a line with an odd number of quotes is left alone, because the
+// pairing would be a guess. For every closing quote:
+//  - a comma just before it is a typo, it belongs outside the quote:
+//      "MY TEXT, HERE,"                ->  "MY TEXT, HERE",
+//      "Night Raven Hunter, " a cold   ->  "Night Raven Hunter", a cold
+//  - if the line continues, a space follows it, unless punctuation comes next:
+//      "Night Raven Hunter"a cold      ->  "Night Raven Hunter" a cold
+// Opening quotes are never touched: he said, "hello"  stays as it is.
+const NO_SPACE_AFTER_QUOTE = /[.,;:!?)\]}]/;
+
+function ruleClosingQuotes(text) {
+  return text.split('\n').map(line => {
+    const parts = line.split('"');                            // text between the quotes
+    if (parts.length === 1 || (parts.length - 1) % 2 === 1) return line;   // no quotes, or unbalanced
+    let out = parts[0];
+    for (let i = 1; i < parts.length; i++) {
+      const rest = parts[i];                                  // text after the i-th quote
+      if (i % 2 === 1) { out += '"' + rest; continue; }       // opening quote: untouched
+      const comma = /,[ \t]*$/.exec(out);                     // closing quote: comma before it?
+      if (comma) out = out.slice(0, comma.index);
+      out += '"';
+      if (comma) out += ',';
+      else if (rest !== '' && !/\s/.test(rest[0]) && !NO_SPACE_AFTER_QUOTE.test(rest[0])) out += ' ';
+      out += rest;
+    }
+    return out;
+  }).join('\n');
 }
 
 // Rule 12: After a comma, always a space (only if not already there).
@@ -329,16 +370,33 @@ function ruleSemicolonNewline(text) {
 }
 
 // Rule 14: After a full stop, always a new line (only if not already there).
-// A dot between two digits (decimal number such as "1.2") is left alone.
+// A dot between two digits (decimal number such as "1.2") is left alone, and so is a
+// dot inside a quoted passage: "Wait. What?" he said  stays on one line.
+// Quotes are paired within each line, as in ruleClosingQuotes; with an odd number of
+// quotes the pairing is a guess, so every dot of that line counts as outside quotes.
 function ruleFullStopNewline(text) {
   // Normalize: collapse any spaces/tabs sitting between '.' and an existing newline
   text = text.replace(/\.[ \t]+\n/g, '.\n');
-  // Insert a newline after '.' only if one isn't already there
-  return text.replace(/\.(?!\n)/g, (match, offset, str) => {
-    const before = str[offset - 1] || '';
-    const after = str[offset + 1] || '';
-    return (/\d/.test(before) && /\d/.test(after)) ? match : '.\n';
-  });
+  const lines = text.split('\n');
+  return lines.map((line, index) => {
+    const pairable = (line.split('"').length - 1) % 2 === 0;
+    const isLastLine = index === lines.length - 1;
+    let inQuote = false;
+    let out = '';
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      out += ch;
+      if (ch === '"' && pairable) { inQuote = !inQuote; continue; }
+      if (ch !== '.' || inQuote) continue;
+      const before = line[i - 1] || '';
+      const after = line[i + 1] || '';
+      const isDecimal = /\d/.test(before) && /\d/.test(after);
+      const endsLine = i === line.length - 1;
+      if (isDecimal || (endsLine && !isLastLine)) continue;   // a newline already follows
+      out += '\n';
+    }
+    return out;
+  }).join('\n');
 }
 
 // Rule 15: Remove a stray comma at the start of a line
@@ -367,18 +425,27 @@ function ruleEndRowWithFullStop(text) {
       if (line.trim().length === 0) return line; // leave blank lines alone
       let trimmed = line.replace(/[ \t]+$/, '');   // drop trailing spaces/tabs
       trimmed = trimmed.replace(/[,;]+$/, '');     // drop trailing comma/semicolon so we don't get "word,."
-      return trimmed.endsWith('.') ? trimmed : trimmed + '.';
+      const terminated = trimmed.endsWith('.') || trimmed.endsWith('."');   // a quoted passage ending in a full stop counts
+      return terminated ? trimmed : trimmed + '.';
     })
     .join('\n');
 }
 
-// Rule 18: Put the LoRA tags hidden by ruleHideLoras back.
+// Rule 18: Collapse any run of 2+ spaces/tabs into a single space, once more: the rules
+// above (quotes, line splitting...) can leave new double blanks behind.
+// Runs before ruleBreakLongLines, so the 4-space continuation indent is not collapsed,
+// and before ruleRestoreLoras, so kept LoRA tags are not touched.
+function ruleCollapseBlanks(text) {
+  return text.replace(/[ \t]{2,}/g, ' ');
+}
+
+// Rule 19: Put the LoRA tags hidden by ruleHideLoras back.
 // Runs before the line breaking, so the real tag length counts towards the limit.
 function ruleRestoreLoras(text) {
   return text.replace(/\uE000(\d+)\uE001/g, (match, i) => hiddenLoras[Number(i)] || match);
 }
 
-// Rule 19: Break long lines, only after a comma. [CL+G]
+// Rule 20: Break long lines, only after a comma. [CL+G]
 // A line longer than LINE_LIMIT is cut after the last comma that fits within
 // the limit (or, if there is none, after the first comma beyond it). The rest
 // goes on a new line with CONTINUATION_INDENT, case unchanged. Repeats until
@@ -419,15 +486,16 @@ const RULES = [
   ruleCollapseMultipleSpaces,     // 8
   ruleCollapseMultipleCommas,     // 9
   ruleCollapseMultipleSemicolons, // 10
-  ruleNoCommaBeforeQuote,         // 11 - fix typo before comma-spacing adds a space to it
+  ruleClosingQuotes,              // 11 - before the line splitting (quotes are paired per line) and before comma-spacing
   ruleCommaSpace,                 // 12
   ruleSemicolonNewline,           // 13
   ruleFullStopNewline,            // 14
   ruleStripLeadingComma,          // 15 - after newlines exist
   ruleCapitalizeAfterNewline,     // 16
   ruleEndRowWithFullStop,         // 17
-  ruleRestoreLoras,               // 18
-  ruleBreakLongLines              // 19 - must run last: after capitalization, so wrapped lines keep their case and indent
+  ruleCollapseBlanks,             // 18 - catches double blanks left by the rules above
+  ruleRestoreLoras,               // 19
+  ruleBreakLongLines              // 20 - must run last: after capitalization, so wrapped lines keep their case and indent
 ];
 
 function formatText(text) {
@@ -643,6 +711,8 @@ const clearBtn = document.getElementById('clearBtn');
 const copyBtn = document.getElementById('copyBtn');
 const copyInputBtn = document.getElementById('copyInputBtn');
 const paramsArea = document.getElementById('paramsArea');
+const lorasArea = document.getElementById('lorasArea');
+const copyLorasBtn = document.getElementById('copyLorasBtn');
 const deleteLorasBox = document.getElementById('deleteLorasBox');
 const status = document.getElementById('status');
 
@@ -669,12 +739,14 @@ function setParams(text) {
 formatBtn.addEventListener('click', () => {
   SETTINGS.deleteLoras = deleteLorasBox.checked;
   outputArea.value = formatText(inputArea.value);
+  lorasArea.value = collectLoras(inputArea.value).join('\n');   // whatever the Delete LoRAs setting
   flash('Formatted.');
 });
 
 clearBtn.addEventListener('click', () => {
   inputArea.value = '';
   outputArea.value = '';
+  lorasArea.value = '';
   setParams('');
   flash('Cleared.');
 });
@@ -693,6 +765,7 @@ async function copyFrom(area, label) {
 
 copyBtn.addEventListener('click', () => copyFrom(outputArea, 'Output'));
 copyInputBtn.addEventListener('click', () => copyFrom(inputArea, 'Input'));
+copyLorasBtn.addEventListener('click', () => copyFrom(lorasArea, 'LoRAs'));
 
 // ---- Drag & drop a PNG or JPEG anywhere on the page ----
 // Show a message under the panes; it stays until the next one replaces it.
