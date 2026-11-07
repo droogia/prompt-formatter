@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Prompt Formatter</title>
+<style>
+  body {
+    background: #000000;
+    color: #39ff14;
+    font-family: "Courier New", monospace;
+    margin: 0;
+    padding: 24px;
+  }
+  h1 {
+    color: #39ff14;
+    text-shadow: 0 0 6px #39ff14;
+    font-size: 20px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+  .container {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .column {
+    flex: 1;
+    min-width: 320px;
+    display: flex;
+    flex-direction: column;
+  }
+  label {
+    margin-bottom: 8px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #39ff14;
+  }
+  textarea {
+    background: #0a0a0a;
+    color: #39ff14;
+    border: 1px solid #39ff14;
+    box-shadow: 0 0 8px rgba(57, 255, 20, 0.4) inset;
+    font-family: "Courier New", monospace;
+    font-size: 14px;
+    padding: 12px;
+    height: 400px;
+    resize: vertical;
+    outline: none;
+  }
+  textarea:focus {
+    box-shadow: 0 0 12px rgba(57, 255, 20, 0.8) inset;
+  }
+  .pane-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 20px;
+    margin-bottom: 8px;
+  }
+  .pane-head label {
+    margin-bottom: 0;
+  }
+  .params-head {
+    margin-top: 20px;
+  }
+  .check {
+    cursor: pointer;
+    user-select: none;
+  }
+  input[type="checkbox"] {
+    accent-color: #39ff14;
+    vertical-align: middle;
+    margin: 0 6px 0 0;
+    cursor: pointer;
+  }
+  #outputArea {
+    flex: 1;
+    min-height: 400px;
+  }
+  .params {
+    background: #0a0a0a;
+    color: #39ff14;
+    border: 1px solid #39ff14;
+    box-shadow: 0 0 8px rgba(57, 255, 20, 0.4) inset;
+    font-family: "Courier New", monospace;
+    font-size: 14px;
+    padding: 12px;
+    height: 220px;
+    overflow: auto;
+    resize: vertical;
+    white-space: pre;
+    outline: none;
+  }
+  .params:focus {
+    box-shadow: 0 0 12px rgba(57, 255, 20, 0.8) inset;
+  }
+  .params:empty::before {
+    content: attr(data-placeholder);
+    opacity: 0.5;
+  }
+  .params b {
+    font-weight: bold;
+  }
+  textarea.dragover {
+    background: #0f1f0c;
+    box-shadow: 0 0 18px rgba(57, 255, 20, 1) inset, 0 0 12px rgba(57, 255, 20, 0.9);
+  }
+  .controls {
+    display: flex;
+    gap: 20px;
+    margin: 20px 0;
+    flex-wrap: wrap;
+  }
+  .controls-group {
+    flex: 1;
+    min-width: 320px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .push-right {
+    margin-left: auto;
+  }
+  .controls-group.right {
+    justify-content: flex-end;
+  }
+  button {
+    background: #000000;
+    color: #39ff14;
+    border: 1px solid #39ff14;
+    padding: 10px 20px;
+    font-family: "Courier New", monospace;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    cursor: pointer;
+    box-shadow: 0 0 6px rgba(57, 255, 20, 0.5);
+    transition: background 0.15s, color 0.15s;
+  }
+  button:hover {
+    background: #39ff14;
+    color: #000000;
+  }
+  button:active {
+    transform: translateY(1px);
+  }
+  #status {
+    font-size: 12px;
+    color: #39ff14;
+    opacity: 0.7;
+    margin: 10px 0 0 -6px;   /* negative left margin keeps the text aligned with the panes */
+    padding: 1px 6px;
+    min-height: 16px;
+    width: fit-content;
+  }
+  #status.flash {
+    animation: statusFlash 0.7s ease-out;
+  }
+  @keyframes statusFlash {
+    0%   { background: #39ff14; color: #000000; opacity: 1; }
+    100% { background: transparent; color: #39ff14; opacity: 0.7; }
+  }
+</style>
+</head>
+<body>
+
+<h1>&gt; Prompt Formatter_ &nbsp; <i>v005.3</i></h1>
+
+<div class="controls">
+  <div class="controls-group">
+    <button id="formatBtn">Format ▶</button>
+    <button id="clearBtn">Clear ✕</button>
+    <button id="copyInputBtn" class="push-right" title="Copy the input text">Copy to Clipboard ⧉</button>
+  </div>
+  <div class="controls-group right">
+    <button id="copyBtn" title="Copy the output text">Copy to Clipboard ⧉</button>
+  </div>
+</div>
+
+<div class="container">
+  <div class="column">
+    <div class="pane-head">
+      <label for="inputArea">Input</label>
+      <label class="check"><input type="checkbox" id="deleteLorasBox" checked>Delete LoRAs</label>
+    </div>
+    <textarea id="inputArea" placeholder="Paste your text here, or drop a PNG or JPEG anywhere on the page..."></textarea>
+    <div class="pane-head params-head">
+      <label id="paramsLabel">Parameters</label>
+    </div>
+    <div id="paramsArea" class="params" role="textbox" aria-readonly="true" aria-labelledby="paramsLabel" tabindex="0" data-placeholder="Generation parameters of a dropped image appear here..."></div>
+  </div>
+  <div class="column">
+    <div class="pane-head">
+      <label for="outputArea">Output</label>
+    </div>
+    <textarea id="outputArea" placeholder="Formatted text will appear here..." readonly></textarea>
+  </div>
+</div>
+
+<div id="status"></div>
+
+<script>
+/* =========================================================
+   FORMATTING RULES
+   ---------------------------------------------------------
+   Each rule is a standalone function: (text) => text
+   Add new rules below, then register them in the RULES array
+   in the order you want them applied.
+   ========================================================= */
+
+// Settings read when Format is pressed (the "Delete LoRAs" checkbox sets deleteLoras).
+const SETTINGS = { deleteLoras: true };
+
+const LORA_TAG = /<(?:lora|lyco|hypernet):[^>]*>/gi;
+const LORA_TAG_AND_COMMA = /<(?:lora|lyco|hypernet):[^>]*>[ \t]*,?[ \t]*/gi;
+
+// Rule 1: Delete LoRA-style tags such as <lora:name:0.8> (also lyco / hypernet),
+// only when the "Delete LoRAs" checkbox is ticked. [CL+G]
+// Also swallows one adjacent comma, so no stray ", ," is left behind.
+// e.g.  "cat, <lora:x:1>, forest"  ->  "cat, forest"
+function ruleDeleteLoras(text) {
+  if (!SETTINGS.deleteLoras) return text;
+  return text.replace(LORA_TAG_AND_COMMA, '');
+}
+
+// Rule 2: When LoRA tags are kept (checkbox unticked), hide them behind
+// placeholders so the other rules cannot mangle them: "<lora:x:1>" would
+// otherwise become "<lora.x:1>" and be split over two lines.
+// ruleRestoreLoras puts them back.
+let hiddenLoras = [];
+function ruleHideLoras(text) {
+  hiddenLoras = [];
+  if (SETTINGS.deleteLoras) return text;
+  return text.replace(LORA_TAG, tag => {
+    hiddenLoras.push(tag);
+    return '\uE000' + (hiddenLoras.length - 1) + '\uE001';
+  });
+}
+
+// Rule 3: Strip markdown bold-label sequences like "* **Foo Bar**: " down to
+// a newline, "Foo Bar." and another newline — i.e. remove the "* **" prefix
+// (replacing it with a leading line break) and the "**:" suffix, then
+// terminate the label with a full stop and a line break.
+// e.g.  "* **Foo Bar**: "  ->  "\nFoo Bar.\n"
+function ruleStripMarkdownBoldLabel(text) {
+  return text.replace(/\*\s?\*\*(.*?)\*\*:\s*/g, '\n$1.\n');
+}
+
+// Rule 4: Strip the remaining markdown formatting, keeping the text:
+// leading "* " / "- " / "• " bullets, "#" headers, **bold**, *italic*, `backticks`.
+// Runs after ruleStripMarkdownBoldLabel, which needs the "* **" bullet pattern intact.
+// Bullets must go before bold/italic, or "* *x* y" would be mis-paired.
+// e.g.  "**Subject**" -> "Subject"     "*Subject*" -> "Subject"
+//       "**Subject:** text" -> "Subject: text" (ruleColon2Dot then turns the colon into a full stop)
+function ruleStripMarkdownEmphasis(text) {
+  text = text.replace(/^[ \t]*[*\-•][ \t]+/gm, '');   // leading bullets
+  text = text.replace(/^[ \t]*#{1,6}[ \t]+/gm, '');   // headers
+  text = text.replace(/\*\*([^*\n]+)\*\*/g, '$1');    // **bold**
+  text = text.replace(/\*([^*\n]+)\*/g, '$1');        // *italic*
+  text = text.replace(/`/g, '');                      // backticks
+  return text;
+}
+
+// Rule 5: Convert colons to full stops, except when followed by a digit
+// (keeps weights like "(word:1.2)" and times like "10:30" intact). [CL]
+function ruleColon2Dot(text) {
+  return text.replace(/:+(?!\.?\d)/g, '.');
+}
+
+// Rule 6: Fix common mojibake (UTF-8 text that was decoded as Latin-1). [CL+G]
+// Add new cases to MOJIBAKE as [bad, good] pairs. Write the bad part with \u
+// escapes: several of these characters are invisible control characters.
+// Order in the table does not matter, the longest patterns are applied first.
+const MOJIBAKE = [
+  ['\u00e2\u0080\u0099', "'"],   // right single quote
+];
+
+function ruleFixCommonMojibake(text) {
+  return MOJIBAKE
+    .slice()
+    .sort((a, b) => b[0].length - a[0].length)   // longest first
+    .reduce((acc, [bad, good]) => acc.split(bad).join(good), text);
+}
+
+// Rule 7: Collapse any run of 2+ consecutive full stops into a single one.
+// (Common artifact from PNG metadata extraction, e.g. "cellar..cellar" -> "cellar.cellar")
+// e.g.  "...."  ->  "."
+function ruleCollapseMultipleDots(text) {
+  return text.replace(/\.{2,}/g, '.');
+}
+
+// Rule 8: Collapse any run of 2+ consecutive spaces into a single one.
+function ruleCollapseMultipleSpaces(text) {
+  return text.replace(/ {2,}/g, ' ');
+}
+
+// Rule 9: Collapse any run of 2+ consecutive commas into a single one,
+// even when separated by spaces/tabs (",,", ", ," and ",  ," all become ",").
+function ruleCollapseMultipleCommas(text) {
+  return text.replace(/,([ \t]*,)+/g, ',');
+}
+
+// Rule 10: Collapse any run of 2+ consecutive semicolons into a single one.
+function ruleCollapseMultipleSemicolons(text) {
+  return text.replace(/;{2,}/g, ';');
+}
+
+// Rule 11: A comma right before a closing " is a typo — the comma belongs
+// outside the quote, not inside it.
+// e.g.  "MY TEXT, HERE,"                 ->  "MY TEXT, HERE",
+//       "Night Raven Hunter, " a cold... ->  "Night Raven Hunter", a cold...
+function ruleNoCommaBeforeQuote(text) {
+  return text.replace(/,(\s*)"/g, '",$1');
+}
+
+// Rule 12: After a comma, always a space (only if not already there).
+function ruleCommaSpace(text) {
+  return text.replace(/,(?!\s)/g, ', ');
+}
+
+// Rule 13: After a semicolon, always a new line (only if not already there). [CL+G]
+// ruleEndRowWithFullStop later turns the trailing ';' into '.', so a semicolon ends up
+// acting as a full stop plus a new line.
+function ruleSemicolonNewline(text) {
+  return text.replace(/;[ \t]*\n?/g, ';\n');
+}
+
+// Rule 14: After a full stop, always a new line (only if not already there).
+// A dot between two digits (decimal number such as "1.2") is left alone.
+function ruleFullStopNewline(text) {
+  // Normalize: collapse any spaces/tabs sitting between '.' and an existing newline
+  text = text.replace(/\.[ \t]+\n/g, '.\n');
+  // Insert a newline after '.' only if one isn't already there
+  return text.replace(/\.(?!\n)/g, (match, offset, str) => {
+    const before = str[offset - 1] || '';
+    const after = str[offset + 1] || '';
+    return (/\d/.test(before) && /\d/.test(after)) ? match : '.\n';
+  });
+}
+
+// Rule 15: Remove a stray comma at the start of a line
+// (e.g. left behind after a full stop or a removed tag).
+function ruleStripLeadingComma(text) {
+  return text.replace(/^[ \t]*,[ \t]*/gm, '');
+}
+
+// Rule 16: A new line starts with a capital letter.
+function ruleCapitalizeAfterNewline(text) {
+  return text
+    .split('\n')
+    .map(line => {
+      const trimmed = line.replace(/^[ \t]+/, ''); // drop leading spaces on the line
+      if (trimmed.length === 0) return trimmed;
+      return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+    })
+    .join('\n');
+}
+
+// Rule 17: The last word of the row must end with a full stop (no double punctuation).
+function ruleEndRowWithFullStop(text) {
+  return text
+    .split('\n')
+    .map(line => {
+      if (line.trim().length === 0) return line; // leave blank lines alone
+      let trimmed = line.replace(/[ \t]+$/, '');   // drop trailing spaces/tabs
+      trimmed = trimmed.replace(/[,;]+$/, '');     // drop trailing comma/semicolon so we don't get "word,."
+      return trimmed.endsWith('.') ? trimmed : trimmed + '.';
+    })
+    .join('\n');
+}
+
+// Rule 18: Put the LoRA tags hidden by ruleHideLoras back.
+// Runs before the line breaking, so the real tag length counts towards the limit.
+function ruleRestoreLoras(text) {
+  return text.replace(/\uE000(\d+)\uE001/g, (match, i) => hiddenLoras[Number(i)] || match);
+}
+
+// Rule 19: Break long lines, only after a comma. [CL+G]
+// A line longer than LINE_LIMIT is cut after the last comma that fits within
+// the limit (or, if there is none, after the first comma beyond it). The rest
+// goes on a new line with CONTINUATION_INDENT, case unchanged. Repeats until
+// every piece fits, or no comma is left to break on.
+// The indentation counts towards the limit.
+const LINE_LIMIT = 150;
+const CONTINUATION_INDENT = '    ';
+
+function breakLongLine(line) {
+  const pieces = [];
+  let rest = line;
+  while (rest.length > LINE_LIMIT) {
+    let cut = rest.lastIndexOf(',', LINE_LIMIT - 1);
+    if (cut === -1) cut = rest.indexOf(',', LINE_LIMIT);
+    if (cut === -1) break;                                   // no comma: leave as is
+    const tail = rest.slice(cut + 1).replace(/^[ \t]+/, '');
+    if (tail === '') break;                                  // comma is the last char
+    pieces.push(rest.slice(0, cut + 1));
+    rest = CONTINUATION_INDENT + tail;
+  }
+  pieces.push(rest);
+  return pieces.join('\n');
+}
+
+function ruleBreakLongLines(text) {
+  return text.split('\n').map(breakLongLine).join('\n');
+}
+
+// Register rules here, in the order they should run:
+const RULES = [
+  ruleDeleteLoras,                // 1  - junk tags out first (also before the colon rule mangles them)
+  ruleHideLoras,                  // 2  - kept LoRA tags are protected from the rules below
+  ruleStripMarkdownBoldLabel,     // 3  - "* **Label**: " pattern, before the generic markdown strip
+  ruleStripMarkdownEmphasis,      // 4
+  ruleColon2Dot,                  // 5
+  ruleFixCommonMojibake,          // 6
+  ruleCollapseMultipleDots,       // 7
+  ruleCollapseMultipleSpaces,     // 8
+  ruleCollapseMultipleCommas,     // 9
+  ruleCollapseMultipleSemicolons, // 10
+  ruleNoCommaBeforeQuote,         // 11 - fix typo before comma-spacing adds a space to it
+  ruleCommaSpace,                 // 12
+  ruleSemicolonNewline,           // 13
+  ruleFullStopNewline,            // 14
+  ruleStripLeadingComma,          // 15 - after newlines exist
+  ruleCapitalizeAfterNewline,     // 16
+  ruleEndRowWithFullStop,         // 17
+  ruleRestoreLoras,               // 18
+  ruleBreakLongLines              // 19 - must run last: after capitalization, so wrapped lines keep their case and indent
+];
+
+function formatText(text) {
+  return RULES.reduce((acc, rule) => rule(acc), text);
+}
+
+/* =========================================================
+   IMAGE METADATA EXTRACTION (PNG and JPEG)
+   ---------------------------------------------------------
+   Drop a PNG or JPEG anywhere on the page: the prompt stored in
+   its metadata is extracted into the Input pane. PNG: the
+   "parameters" text chunk. JPEG: the Exif UserComment (UTF-16).
+   The prompt is everything in that text, up to
+   (not including) the generation settings that start with
+   "Steps:". Those settings go to the Parameters box, up to
+   (not including) "RNG:". Adjust the constants below if the
+   format changes.
+   ========================================================= */
+
+const PNG_KEYWORD = 'parameters';    // name of the text chunk that holds the prompt
+const PROMPT_END_MARKER = 'Steps:';  // generation settings start here
+const PARAMS_END_MARKER = 'RNG:';    // settings from here on are not shown
+
+// Decode text bytes: UTF-8 if they are valid UTF-8 (some tools write UTF-8
+// inside tEXt chunks, which is where double mojibake comes from), else Latin-1.
+function decodePngText(bytes) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch (err) {
+    return new TextDecoder('latin1').decode(bytes);
+  }
+}
+
+// Decompress a zlib stream (used by compressed zTXt / iTXt chunks).
+async function inflateBytes(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// Read every text chunk (tEXt, zTXt, iTXt) of a PNG: returns [{ keyword, text }].
+async function readPngTextChunks(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (bytes.length < 8 || signature.some((b, i) => bytes[i] !== b)) {
+    throw new Error('Not a PNG file.');
+  }
+  const view = new DataView(buffer);
+  const found = [];
+  let pos = 8;
+  while (pos + 12 <= bytes.length) {
+    const length = view.getUint32(pos);
+    const type = String.fromCharCode(...bytes.subarray(pos + 4, pos + 8));
+    const data = bytes.subarray(pos + 8, pos + 8 + length);
+    const nul = data.indexOf(0);   // end of the keyword
+    if (nul > 0) {
+      const keyword = String.fromCharCode(...data.subarray(0, nul));
+      if (type === 'tEXt') {
+        found.push({ keyword, text: decodePngText(data.subarray(nul + 1)) });
+      } else if (type === 'zTXt') {
+        // keyword \0 method(1 byte) compressed-text
+        const body = await inflateBytes(data.subarray(nul + 2));
+        found.push({ keyword, text: decodePngText(body) });
+      } else if (type === 'iTXt') {
+        // keyword \0 flag method language \0 translated-keyword \0 text
+        const compressed = data[nul + 1] === 1;
+        let p = data.indexOf(0, nul + 3) + 1;   // after language tag
+        p = data.indexOf(0, p) + 1;             // after translated keyword
+        let body = data.subarray(p);
+        if (compressed) body = await inflateBytes(body);
+        found.push({ keyword, text: new TextDecoder('utf-8').decode(body) });
+      }
+    }
+    if (type === 'IEND') break;
+    pos += 12 + length;   // length + type + data + CRC
+  }
+  return found;
+}
+
+// ---- JPEG: the prompt lives in the Exif UserComment tag (0x9286) ----
+
+// Decode UTF-16 bytes. The byte order normally follows the Exif (TIFF) byte
+// order, but a BOM or the position of the zero bytes takes precedence.
+function decodeUtf16(bytes, littleEndian) {
+  if (bytes.length >= 2) {
+    if (bytes[0] === 0xFF && bytes[1] === 0xFE) { littleEndian = true; bytes = bytes.subarray(2); }
+    else if (bytes[0] === 0xFE && bytes[1] === 0xFF) { littleEndian = false; bytes = bytes.subarray(2); }
+    else if (bytes[0] === 0 && bytes[1] !== 0) littleEndian = false;   // "\0P" -> big-endian
+    else if (bytes[0] !== 0 && bytes[1] === 0) littleEndian = true;    // "P\0" -> little-endian
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length - (bytes.length % 2));
+  let text = '';
+  for (let i = 0; i < view.byteLength; i += 4096) {            // in chunks, to keep fromCharCode happy
+    const units = [];
+    for (let j = i; j < Math.min(i + 4096, view.byteLength); j += 2) {
+      units.push(view.getUint16(j, littleEndian));
+    }
+    text += String.fromCharCode(...units);
+  }
+  return text;
+}
+
+// Exif UserComment value: 8 bytes of character code ("UNICODE\0", "ASCII\0\0\0", ...), then the text.
+function decodeUserComment(bytes, littleEndian) {
+  const code = String.fromCharCode(...bytes.subarray(0, 8)).replace(/\0+$/, '');
+  const body = bytes.subarray(8);
+  const text = code === 'UNICODE' ? decodeUtf16(body, littleEndian)
+                                  : decodePngText(body);       // ASCII / undefined: UTF-8, else Latin-1
+  return text.replace(/\0+$/, '');
+}
+
+// Read the Exif UserComment from a TIFF structure that starts at offset `tiff`.
+// Returns the text, or null if there is none.
+function readExifUserComment(buffer, tiff) {
+  const view = new DataView(buffer);
+  const order = String.fromCharCode(view.getUint8(tiff), view.getUint8(tiff + 1));
+  if (order !== 'II' && order !== 'MM') return null;
+  const little = order === 'II';
+  const u16 = offset => view.getUint16(tiff + offset, little);
+  const u32 = offset => view.getUint32(tiff + offset, little);
+  if (u16(2) !== 42) return null;
+
+  // Position of the entry for `tag` in the IFD at `ifd` (offsets are from the TIFF header)
+  const findEntry = (ifd, tag) => {
+    const count = u16(ifd);
+    for (let i = 0; i < count; i++) {
+      const entry = ifd + 2 + i * 12;
+      if (u16(entry) === tag) return entry;
+    }
+    return null;
+  };
+
+  const pointer = findEntry(u32(4), 0x8769);                  // pointer to the Exif IFD
+  if (pointer === null) return null;
+  const comment = findEntry(u32(pointer + 8), 0x9286);        // UserComment
+  if (comment === null) return null;
+  const size = u32(comment + 4);
+  const start = size <= 4 ? comment + 8 : u32(comment + 8);   // value stored inline, or at an offset
+  return decodeUserComment(new Uint8Array(buffer, tiff + start, size), little);
+}
+
+// Walk the JPEG segments and return the Exif UserComment text, or null.
+function readJpegUserComment(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  try {
+    let pos = 2;                                               // after the SOI marker
+    while (pos + 4 <= bytes.length && bytes[pos] === 0xFF) {
+      const marker = bytes[pos + 1];
+      if (marker === 0xFF) { pos++; continue; }                // fill byte
+      if (marker === 0x01 || (marker >= 0xD0 && marker <= 0xD8)) { pos += 2; continue; }   // no payload
+      if (marker === 0xD9 || marker === 0xDA) break;          // end of image / start of scan: no more metadata
+      const length = view.getUint16(pos + 2);
+      const isExif = marker === 0xE1 &&
+        String.fromCharCode(...bytes.subarray(pos + 4, pos + 8)) === 'Exif';
+      if (isExif) {
+        const text = readExifUserComment(buffer, pos + 10);    // skip marker, length and "Exif\0\0"
+        if (text !== null) return text;
+      }
+      pos += 2 + length;
+    }
+  } catch (err) {
+    // truncated or malformed file: treat as "no metadata"
+  }
+  return null;
+}
+
+// Split the "parameters" text into the prompt and the generation settings
+// ("Steps: 8, Sampler: Euler, ...").
+function splitParameters(text) {
+  const end = text.lastIndexOf(PROMPT_END_MARKER);
+  if (end === -1) return { prompt: text.trim(), settings: '' };
+  return { prompt: text.slice(0, end).trim(), settings: text.slice(end).trim() };
+}
+
+// Turn "Steps: 8, Sampler: Euler, ..., RNG: CPU, ..." into one "Key: value"
+// per line, stopping at PARAMS_END_MARKER.
+function formatSettings(settings) {
+  const end = settings.indexOf(PARAMS_END_MARKER);
+  const wanted = end === -1 ? settings : settings.slice(0, end);
+  return wanted
+    .split(/,\s+(?=[A-Za-z][A-Za-z0-9 ._-]*:\s)/)   // split before each "Key: "
+    .map(entry => entry.trim().replace(/,$/, '').trim())
+    .filter(entry => entry.length > 0)
+    .join('\n');
+}
+
+// Returns { prompt, params } for a PNG or JPEG file given as an ArrayBuffer.
+async function extractFromImage(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let text;
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) {              // PNG
+    const chunks = await readPngTextChunks(buffer);
+    const chunk = chunks.find(c => c.keyword === PNG_KEYWORD);
+    if (!chunk) throw new Error('No "' + PNG_KEYWORD + '" metadata found in this PNG.');
+    text = chunk.text;
+  } else if (bytes[0] === 0xFF && bytes[1] === 0xD8) {       // JPEG
+    text = readJpegUserComment(buffer);
+    if (text === null) throw new Error('No parameters metadata found in this JPEG.');
+  } else {
+    throw new Error('Not a PNG or JPEG file.');
+  }
+  const { prompt, settings } = splitParameters(text);
+  return { prompt, params: formatSettings(settings) };
+}
+
+/* =========================================================
+   UI WIRING
+   ========================================================= */
+const inputArea = document.getElementById('inputArea');
+const outputArea = document.getElementById('outputArea');
+const formatBtn = document.getElementById('formatBtn');
+const clearBtn = document.getElementById('clearBtn');
+const copyBtn = document.getElementById('copyBtn');
+const copyInputBtn = document.getElementById('copyInputBtn');
+const paramsArea = document.getElementById('paramsArea');
+const deleteLorasBox = document.getElementById('deleteLorasBox');
+const status = document.getElementById('status');
+
+// Parameters box: parameter names in bold, values aligned at this column.
+const PARAMS_VALUE_COLUMN = 24;
+function setParams(text) {
+  paramsArea.replaceChildren();
+  text.split('\n').filter(line => line.length > 0).forEach((line, i) => {
+    if (i > 0) paramsArea.appendChild(document.createTextNode('\n'));
+    const colon = line.indexOf(':');
+    if (colon === -1) {
+      paramsArea.appendChild(document.createTextNode(line));
+      return;
+    }
+    const name = line.slice(0, colon + 1);
+    const value = line.slice(colon + 1).trim();
+    const bold = document.createElement('b');
+    bold.textContent = name;
+    paramsArea.appendChild(bold);
+    paramsArea.appendChild(document.createTextNode(' '.repeat(Math.max(1, PARAMS_VALUE_COLUMN - name.length)) + value));
+  });
+}
+
+formatBtn.addEventListener('click', () => {
+  SETTINGS.deleteLoras = deleteLorasBox.checked;
+  outputArea.value = formatText(inputArea.value);
+  flash('Formatted.');
+});
+
+clearBtn.addEventListener('click', () => {
+  inputArea.value = '';
+  outputArea.value = '';
+  setParams('');
+  flash('Cleared.');
+});
+
+async function copyFrom(area, label) {
+  try {
+    await navigator.clipboard.writeText(area.value);
+    flash(label + ' copied!');
+  } catch (err) {
+    // Fallback for environments without clipboard API access
+    area.select();
+    document.execCommand('copy');
+    flash(label + ' copied (fallback)!');
+  }
+}
+
+copyBtn.addEventListener('click', () => copyFrom(outputArea, 'Output'));
+copyInputBtn.addEventListener('click', () => copyFrom(inputArea, 'Input'));
+
+// ---- Drag & drop a PNG or JPEG anywhere on the page ----
+// Show a message under the panes; it stays until the next one replaces it.
+// A brief inverse-video flash marks each new message, even an identical one.
+function flash(message) {
+  status.textContent = message;
+  status.classList.remove('flash');
+  void status.offsetWidth;          // restart the animation
+  status.classList.add('flash');
+}
+
+function dragHasFiles(e) {
+  return e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+}
+
+window.addEventListener('dragover', e => {
+  if (!dragHasFiles(e)) return;       // let plain text drags behave as usual
+  e.preventDefault();                 // also stops the browser from opening the file
+  inputArea.classList.add('dragover');
+});
+
+window.addEventListener('dragleave', e => {
+  if (!e.relatedTarget) inputArea.classList.remove('dragover');
+});
+
+window.addEventListener('drop', async e => {
+  if (!dragHasFiles(e)) return;
+  e.preventDefault();
+  inputArea.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  try {
+    const { prompt, params } = await extractFromImage(await file.arrayBuffer());
+    inputArea.value = prompt;
+    setParams(params);
+    flash('Prompt extracted from ' + file.name);
+  } catch (err) {
+    flash(err.message);
+  }
+});
+</script>
+
+</body>
+</html>
