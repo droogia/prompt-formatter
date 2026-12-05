@@ -4,6 +4,8 @@ A single-file, no-dependency HTML tool (green-on-black "acid" interface) that cl
 AI image prompts, and recovers the prompt and generation parameters from the metadata
 of PNG and JPEG images.
 
+Play live at  https://droogia.github.io/prompt-formatter/
+
 Everything runs locally in the browser: open `prompt-formatter.html` and use it. Nothing
 is uploaded anywhere.
 
